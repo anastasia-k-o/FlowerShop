@@ -1,0 +1,199 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SonnetFlora · {{ title }}</title>
+<link rel="icon" href="{% static 'assets/images/favicon.ico' %}">
+<link rel="stylesheet" href="{% static 'assets/css/vendor/bootstrap.min.css' %}">
+<link rel="stylesheet" href="{% static 'assets/css/vendor/font.awesome.min.css' %}">
+<link rel="stylesheet" href="{% static 'assets/css/vendor/linearicons.min.css' %}">
+<link rel="stylesheet" href="{% static 'assets/css/style.css' %}">
+<link rel="stylesheet" href="{% static 'assets/css/store.css' %}?v=4">
+</head>
+<body>
+<header class="main-header-area">
+  <div class="main-header">
+    <nav class="container store-nav">
+      <a class="brand" href="/">Sonnet<em>Flora</em></a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="links">Меню</button>
+      <div id="links">
+      <a href="/">Главная</a>
+      <a href="/bouquet">Букеты</a>
+      <a href="/flower">Цветы</a>
+      {% if person %}
+      <a href="/basket"><i class="lnr lnr-cart"></i> Корзина</a>
+      <a href="/account"><i class="lnr lnr-user"></i> {{ person.name }}</a>
+      <form action="/api/logout/" data-next="/"><button>Выйти</button></form>
+      {% else %}
+      <a href="/authorisation"><i class="lnr lnr-user"></i> Войти</a>
+      <a href="/registration">Регистрация</a>
+      {% endif %}
+    </div></nav>
+  </div>
+</header>
+{% if home %}
+  {% include 'front/hero.html' %}
+{% else %}
+<header class="chapter">
+  <nav><a href="/">Главная</a> <i class="lnr lnr-chevron-right" aria-hidden="true"></i> {{ title }}</nav>
+  <h1>{% if page == 'bouquet' %}Каталог <em>букетов</em>{% elif page == 'account' %}Личный <em>кабинет</em>{% else %}{{ title }}{% endif %}</h1>
+  {% include 'front/bloom.html' %}
+</header>
+{% endif %}
+<main class="container store-main">
+<p role="alert" id="error" class="text-danger"></p>
+{% if page == 'bouquet' %}
+{% if home %}
+<div class="collection"><h2>Коллекция</h2><a href="/bouquet">Все букеты <i class="lnr lnr-arrow-right" aria-hidden="true"></i></a></div>
+{% else %}
+<form class="store-filter" role="search">
+<span class="caption">Найдено {{ products|length|stringformat:"02d" }}</span>
+<input type="search" aria-label="Название букета" name="q" placeholder="Название букета" value="{{ request.GET.q }}">
+<select aria-label="Сортировка" name="sort"><option value="">По названию</option><option value="price" {% if request.GET.sort == 'price' %}selected{% endif %}>Сначала дешевле</option><option value="-price" {% if request.GET.sort == '-price' %}selected{% endif %}>Сначала дороже</option></select><button class="action"><i class="lnr lnr-magnifier" aria-hidden="true"></i> Найти</button></form>
+{% endif %}
+<div class="row">
+{% for b in products %}
+  <article id="bouquet-{{ b.pk }}" class="col-sm-6 col-lg-3 product-item mb-4">
+    <div class="single-product position-relative">
+      <div class="product-image">
+        {% if b.photo %}<img src="{{ b.photo.url }}" alt="{{ b.name }}" class="w-100" loading="lazy">{% endif %}
+      </div>
+      <div class="product-content">
+        <div class="product-title"><small>{{ forloop.counter|stringformat:"02d" }}</small><h3 class="title-2">{{ b.name }}</h3></div>
+        <div class="price-box"><span class="regular-price">{{ b.price }} ₽</span></div>
+        <p>Размер {{ b.size }} · Осталось {{ b.amount }}</p>
+        {% if person %}
+        <form action="/api/basket/" data-next="/basket">
+          <input type="hidden" name="bouquet_id" value="{{ b.pk }}">
+          <button class="action" {% if not b.amount %}disabled{% endif %}><i class="lnr lnr-cart" aria-hidden="true"></i> В корзину</button>
+        </form>
+        {% else %}
+        <a class="action" href="/authorisation">Войти для покупки</a>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+{% empty %}<p>Букеты не найдены. <a class="catalog-link" href="/bouquet">Сбросить поиск</a></p>{% endfor %}
+</div>
+{% elif page == 'flower' %}
+{% for f in flowers %}
+<div class="entry"><small>{{ forloop.counter|stringformat:"02d" }}</small><h2>{{ f.name }}</h2><span>{{ f.type }} · {{ f.colour }}</span></div>
+{% empty %}<p>Отдельных цветов пока нет в продаже.</p>{% include 'front/catalog_link.html' %}{% endfor %}
+{% elif page == 'registration' or page == 'authorisation' %}
+<div class="spread auth">
+  <div class="portrait" aria-hidden="true"></div>
+  <form class="details" action="{% if page == 'registration' %}/api/login/{% else %}/api/signin/{% endif %}" data-next="/account">
+    {% if page == 'registration' %}
+    <label>Имя<input required name="name" autocomplete="name"></label>
+    <label>Почта<input required type="email" name="email" autocomplete="email"></label>
+    <label>Телефон<input required name="phone" type="tel" autocomplete="tel"></label>
+    <label>Пароль<input required type="password" name="password" autocomplete="new-password"></label>
+    <button class="action">Зарегистрироваться</button>
+    <a href="/authorisation">Уже есть аккаунт? Войти</a>
+    {% else %}
+    <label>Почта или телефон<input required name="login" autocomplete="username"></label>
+    <label>Пароль<input required type="password" name="password" autocomplete="current-password"></label>
+    <button class="action">Войти</button>
+    <a href="/registration">Создать аккаунт</a>
+    {% endif %}
+  </form>
+</div>
+{% elif page == 'basket' %}
+<div class="spread">
+  <section>
+    <span class="caption">В корзине · {{ items|length }}</span>
+    {% for item in items %}
+    <div class="entry">
+      {% if item.bouquet_id.photo %}<img src="{{ item.bouquet_id.photo.url }}" alt="">{% endif %}
+      <div><h2>{{ item.bouquet_id.name }}</h2>Размер {{ item.bouquet_id.size }}</div>
+      <strong>{{ item.bouquet_id.price }} ₽</strong>
+      <form action="/api/basket/?item={{ item.pk }}" data-method="DELETE" data-next="/basket">
+        <button aria-label="Убрать {{ item.bouquet_id.name }}" title="Убрать из корзины"><i class="lnr lnr-trash" aria-hidden="true"></i></button>
+      </form>
+    </div>
+    {% empty %}<h2>Корзина пока пуста</h2>{% endfor %}
+    {% include 'front/catalog_link.html' %}
+  </section>
+  {% if items %}
+  <form class="details" action="/api/order/" data-next="/account">
+    <span class="caption">Оформление заказа</span>
+    <label>Адрес доставки<input required name="delivery" autocomplete="street-address" placeholder="Улица, дом, квартира"></label>
+    <div class="sum">Итого <strong>{{ total }} ₽</strong></div>
+    <span>Оплата при получении</span>
+    <button class="action">Оформить заказ <i class="lnr lnr-arrow-right" aria-hidden="true"></i></button>
+  </form>
+  {% endif %}
+</div>
+{% elif page == 'account' %}
+<div class="spread profile">
+  <aside class="details">
+    <span class="caption">Профиль</span>
+    <h2>{{ person.name }}</h2>
+    <div>{{ person.email }}<br>{{ person.phone }}</div>
+    <a href="/basket"><i class="lnr lnr-cart" aria-hidden="true"></i> Моя корзина</a>
+  </aside>
+  <section>
+    <span class="caption">Мои заказы · {{ orders|length }}</span>
+    {% for o in orders %}
+    <div class="entry">
+      {% if o.bouquet_id.photo %}<img src="{{ o.bouquet_id.photo.url }}" alt="">{% endif %}
+      <div>
+        <small>Заказ № {{ o.pk }}</small>
+        <h2>{{ o.bouquet_id.name }} × {{ o.count }}</h2>
+        {{ o.delivery }}<br>{% if o.ispay %}Оплачено{% else %}Оплата при получении{% endif %}
+      </div>
+      <strong>{{ o.price }} ₽</strong>
+    </div>
+    {% empty %}<h2>Заказов пока нет</h2>{% endfor %}
+    {% include 'front/catalog_link.html' %}
+  </section>
+</div>
+{% endif %}
+</main>
+<footer class="store-footer text-center">
+  <a class="brand" href="/">Sonnet<em>Flora</em></a>
+  <p class="mt-3 mb-0">Цветочная мастерская</p>
+</footer>
+{% if home %}
+<script>
+const plates = document.querySelectorAll('.plates figure')
+let current = 0
+for (const control of document.querySelectorAll('[data-step]')) {
+  control.onclick = () => {
+    plates[current].hidden = true
+    current = (current + Number(control.dataset.step) + plates.length) % plates.length
+    plates[current].hidden = false
+  }
+}
+</script>
+{% endif %}
+<script>
+const menu = document.querySelector('.menu-toggle')
+menu.onclick = () => menu.setAttribute('aria-expanded', menu.getAttribute('aria-expanded') !== 'true')
+document.addEventListener('keydown', event => {
+  if(event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true'){
+    menu.setAttribute('aria-expanded', 'false')
+    menu.focus()
+  }
+})
+for(const form of document.querySelectorAll('form[data-next]')){
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  const button=form.querySelector('button')
+  button.disabled=true
+  try{
+   const response=await fetch(form.action,{method:form.dataset.method||'POST',body:new FormData(form)})
+   if(response.ok){location.assign(form.dataset.next);return}
+   if(response.status===401 && !form.action.includes('signin')){location.assign('/authorisation');return}
+   const conflict=form.action.includes('order')?'Недостаточно букетов. Проверьте корзину.':'Телефон или почта уже зарегистрированы.'
+   throw new Error(({401:'Неверный логин или пароль',409:conflict,400:'Проверьте заполненные поля'})[response.status]||'Не удалось выполнить запрос')
+  }catch(error){
+   document.getElementById('error').textContent=error.message
+   button.disabled=false
+   window.scrollTo(0,0)
+  }
+ }
+}
+</script></body></html>

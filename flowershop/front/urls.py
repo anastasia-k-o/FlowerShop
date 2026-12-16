@@ -1,13 +1,7 @@
-
-from django.contrib import admin
 from django.urls import path
-from . import views
+from .views import shop
 
 urlpatterns = [
-    path('', views.index),
-    path('authorisation', views.authorisation),
-    path('registration', views.registration),
-    path('account', views.account),
-    path('bouquet',views.bouquet),
-    path('flower', views.flower),
-    ]
+    path(page, shop, {'page': page or 'bouquet'})
+    for page in ('', 'bouquet', 'flower', 'authorisation', 'registration', 'account', 'basket')
+]

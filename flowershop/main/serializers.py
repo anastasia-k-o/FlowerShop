@@ -1,18 +1,18 @@
 from rest_framework import serializers
-from .models import Flower, Addition, Package, Bouquet, Feedback, Order, Person, BouquetFlower, BouquetAddition
-# from ..flowershop import settings
-
+from .models import Basket, Flower, Addition, Package, Bouquet, Feedback, Order, Person, BouquetFlower, BouquetAddition
 
 
 class PersonSerializer(serializers.ModelSerializer):
     class Meta:
         model = Person
+        extra_kwargs = {"password": {"write_only": True, "trim_whitespace": False}}
         fields = '__all__'
 
 class SignInSerializer(serializers.ModelSerializer):
     login = serializers.CharField()
     class Meta:
         model = Person
+        extra_kwargs = {"password": {"write_only": True, "trim_whitespace": False}}
         fields = ['login', 'password']
 
     def get_login(self, *args, **kwargs):
@@ -25,7 +25,6 @@ class FlowerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Flower
         fields = '__all__'
-
 
 
 class AdditionSerializer(serializers.ModelSerializer):
@@ -61,12 +60,6 @@ class BouquetSerializer(serializers.ModelSerializer):
         instance.save()
         return instance
 
-    # def to_representation(self, instance):
-    #     representation = super().to_representation(instance)
-    #     if instance.photo:
-    #         representation['photo'] = settings.DOMAIN + settings.MEDIA_URL + str(instance.photo)
-    #     return representation
-
 
 class DetailedFlowerSerializer(serializers.ModelSerializer):
     flowers = FlowerSerializer(many=True)
@@ -87,7 +80,8 @@ class BouquetAdditionSerializer(serializers.ModelSerializer):
 
 class BasketSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Bouquet
+        model = Basket
+        read_only_fields = ("person_id",)
         fields = '__all__'
 
 class FeedbackSerializer(serializers.ModelSerializer):

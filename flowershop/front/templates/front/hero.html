@@ -1,0 +1,26 @@
+{% if products %}
+<section class="edition" aria-label="Букеты из коллекции">
+  <div class="edition-copy">
+    <span class="caption">Цветочная мастерская</span>
+    <h1>Цветы<br><em>вместо слов</em></h1>
+    <a class="catalog-link" href="/bouquet">Смотреть каталог <i class="lnr lnr-arrow-right" aria-hidden="true"></i></a>
+  </div>
+  <div class="plates" aria-live="polite">
+    {% for b in products|slice:":6" %}
+    <figure {% if not forloop.first %}hidden{% endif %}>
+      <a href="#bouquet-{{ b.pk }}">
+        {% if b.photo %}<img src="{{ b.photo.url }}" alt="{{ b.name }}" {% if not forloop.first %}loading="lazy"{% endif %}>{% endif %}
+        <figcaption><span>{{ forloop.counter|stringformat:"02d" }} / {{ forloop.revcounter0|add:forloop.counter|stringformat:"02d" }}</span>{{ b.name }} · {{ b.price }} ₽</figcaption>
+      </a>
+    </figure>
+    {% endfor %}
+    {% include 'front/bloom.html' %}
+    {% if products|length > 1 %}
+    <div class="controls">
+      <button aria-label="Предыдущий букет" data-step="-1"><i class="lnr lnr-arrow-left" aria-hidden="true"></i></button>
+      <button aria-label="Следующий букет" data-step="1"><i class="lnr lnr-arrow-right" aria-hidden="true"></i></button>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}

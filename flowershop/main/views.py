@@ -1,3 +1,5 @@
+from collections import Counter
+from django.db import transaction
 import json
 from math import ceil
 
@@ -34,7 +36,8 @@ def login(request):
             if person_email is not None:
                 return HttpResponse(status=409, content="Введенная почта уже существует")
             if serializer.is_valid():
-                person = serializer.save()
+                person = serializer.save(password=make_password(serializer.validated_data['password']))
+            request.session.cycle_key()
             request.session['id'] = person.id
             return Response(PersonSerializer(person).data)
         return Response(serializer.errors, status=400)
@@ -47,7 +50,7 @@ def login(request):
 @api_view(['POST'])
 def logout(request):
     if request.method == 'POST':
-        request.session.clear()
+        request.session.flush()
         return Response(status=200)
 
 @swagger_auto_schema(
@@ -66,8 +69,9 @@ def signin(request):
             person = person1 if person1 is not None else person2
             if person is None:
                 return HttpResponse(status=401, content="Неверно введен логин")
-            if check_password(serializer.validated_data['password'], person.password):
+            if not check_password(serializer.validated_data['password'], person.password):
                 return HttpResponse(status=401, content="Неверно введен пароль")
+            request.session.cycle_key()
             request.session['id'] = person.id
             return Response(PersonSerializer(person).data)
 
@@ -92,32 +96,23 @@ def account(request):
     id = request.session.get('id')
     if id is None:
         return HttpResponse(status=401)
-    if request.method == 'GET':
-        data = Person.objects.filter(id=id).values('name', 'phone', 'email', 'time')
-        return JsonResponse({'persondata': data}, status=200, content_type='application/json')
+    person = Person.objects.get(pk=id)
     if request.method == 'PUT':
-        body=json.loads(request.body.decode('utf-8'))
-        name=body['name']
-        phone=body['phone']
-        email=body['email']
-        password=body['password']
-        new_password=body['new_password']
-        new_password2 = body['new_password2']
-        person=Person.objects.filter(id=id).first()
-        person_email = Person.objects.filter(email=email).first()
-        person_phone = Person.objects.filter(phone=phone).first()
-        if new_password!=new_password2 :
-            return HttpResponse(status=400, content='Не совпадение новых паролей')
-        if  not check_password(password,person.password):
-            return HttpResponse( status=400, content='Неверный текущий пароль')
-        if password==new_password:
-            return HttpResponse(status=400, content="Пароль не был изменен")
-        if person_phone is not None:
-            return HttpResponse(status=400, content="Введенный номер телефона уже существует")
-        if person_email is not None:
-            return HttpResponse(status=400, content="Введенная почта уже существует")
-        update=Person.objects.filter(id=id).update(name=name, phone=phone, email=email, password=make_password(new_password))
-        return JsonResponse({'person':update}, status=200, content_type='application/json')
+        data = request.data
+        if not check_password(data.get('password', ''), person.password):
+            return Response(status=403)
+        password = data.get('new_password')
+        if password and password != data.get('new_password2'):
+            return Response(status=400)
+        fields = {k: data[k] for k in ('name', 'phone', 'email') if k in data}
+        serializer = PersonSerializer(person, data=fields, partial=True)
+        serializer.is_valid(raise_exception=True)
+        for key in ('phone', 'email'):
+            if key in fields and Person.objects.exclude(pk=id).filter(**{key: serializer.validated_data[key]}).exists():
+                return Response(status=409)
+        serializer.save(password=make_password(password) if password else person.password)
+    return Response({'persondata': [PersonSerializer(person).data]})
+
 
 @swagger_auto_schema(
     method='POST',
@@ -330,10 +325,11 @@ def bouquet(request):
 
         test_bouquets = bouquetupdate.order_by('price')
         if min_pr is None :
-            min_pr = test_bouquets.first().price
+            min_pr = test_bouquets.values_list('price', flat=True).first()
         if max_pr is None :
-            max_pr = test_bouquets.last().price
+            max_pr = test_bouquets.values_list('price', flat=True).last()
 
+        bouquets = bouquetupdate.order_by("name")
         if srt=='По алфавиту А-Я':
             bouquets = bouquetupdate.order_by('name')
         elif srt == 'По цене по возрастанию':
@@ -496,19 +492,20 @@ def bouquetaddition_id(request, id):
 )
 @api_view(['POST', 'GET', 'DELETE'])
 def basket(request):
+    user = request.session.get('id')
+    if not user:
+        return Response(status=401)
+    items = Basket.objects.filter(person_id=user)
     if request.method == 'POST':
         serializer = BasketSerializer(data=request.data)
-        if serializer.is_valid():
-            basket = serializer.save()
-            return Response(BasketSerializer(basket).data)
-        return Response(serializer.errors, status=400)
-    id = request.session.get('id')
-    if request.method == 'GET':
-        data = Basket.objects.filter(person_id=id).values('bouquet_id','person_id')
-        return JsonResponse({'basketdata': list(data)}, status=200, content_type='application/json')
+        serializer.is_valid(raise_exception=True)
+        serializer.save(person_id_id=user)
+        return Response(serializer.data)
     if request.method == 'DELETE':
-        Basket.objects.filter(person_id=id).delete()
-        return JsonResponse({'success': True}, status=200, content_type='application/json')
+        if 'item' in request.GET:
+            items = items.filter(pk=request.GET['item'])
+        items.delete()
+    return Response({'basketdata': BasketSerializer(items, many=True).data})
 
 
 @swagger_auto_schema(
@@ -540,34 +537,29 @@ def feedback(request):
 
 
 
-@swagger_auto_schema(
-    method='POST',
-    operation_summary='create a new order',
-    request_body=OrderSerializer,
-    response={200:"OK"},
-)
-@swagger_auto_schema(
-    method='GET',
-    operation_summary='get a certain order',
-    responses={200: 'OK'}
-)
-@swagger_auto_schema(
-    method='DELETE',
-    operation_summary='delete a certain orders',
-    responses={200: 'OK'}
-)
-@api_view(['POST','GET','DELETE'])
+@api_view(['POST', 'GET'])
 def order(request):
-    id = request.session.get('id')
+    user = request.session.get('id')
+    if not user:
+        return Response(status=401)
     if request.method == 'POST':
-        serializer = OrderSerializer(request.data)
-        if serializer.is_valid():
-            if  serializer.data.ispay==False:
+        address = str(request.data.get('delivery') or '').strip()
+        if not address:
+            return Response(status=400)
+        with transaction.atomic():
+            items = list(Basket.objects.select_for_update().filter(person_id=user).order_by('pk'))
+            if not items:
+                return Response(status=400)
+            counts = Counter(item.bouquet_id_id for item in items)
+            products = list(Bouquet.objects.select_for_update().filter(pk__in=counts).order_by('pk'))
+            if any(product.amount < counts[product.pk] for product in products):
                 return Response(status=409)
-            return Response(OrderSerializer(order).data)
-    if request.method == 'GET':
-        data = Order.objects.filter(person_id=id).values('bouquet_id','count','delivery','ispay')
-        return JsonResponse({'orderdata': list(data)}, status=200, content_type='application/json')
-    if request.method == 'DELETE':
-        Order.objects.filter(person_id=id).delete()
-        return HttpResponse(status=200)
+            for product in products:
+                quantity = counts[product.pk]
+                Order.objects.create(person_id_id=user, bouquet_id=product, count=quantity,
+                                     price=product.price * quantity, delivery=address, ispay=False)
+                product.amount -= quantity
+                product.save(update_fields=['amount'])
+            Basket.objects.filter(pk__in=[item.pk for item in items]).delete()
+    orders = Order.objects.filter(person_id=user).order_by('-pk')
+    return Response({'orderdata': OrderSerializer(orders, many=True).data})

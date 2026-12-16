@@ -20,7 +20,6 @@ class Bouquet(models.Model):
     amount=models.IntegerField()
     price=models.IntegerField()
     package=models.ForeignKey(Package, on_delete=models.CASCADE)
-    # photo = models.CharField()
     photo=models.ImageField(upload_to="bouquets/")
 
     def __str__(self):
@@ -46,7 +45,6 @@ class Person(models.Model):
     password=models.CharField()
 
 
-
 class Basket(models.Model):
     person_id=models.ForeignKey(Person, on_delete=models.CASCADE)
     bouquet_id=models.ForeignKey(Bouquet, on_delete=models.CASCADE)
@@ -65,5 +63,3 @@ class Feedback(models.Model):
     mark=models.IntegerField()
     name=models.CharField(max_length=100)
     description = models.CharField(max_length=500)
-    
-
